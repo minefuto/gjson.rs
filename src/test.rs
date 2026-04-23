@@ -345,3 +345,37 @@ fn bool_convert_query() {
     assert_eq!(get(JSON, r#"vals.#(b==~true)#.a"#).json(), "[1,2,6,7,8]");
     // assert_eq!(get(JSON, r#"vals.#(b==~false)#.a"#).json(), "[3,4,5,9,10,11]");
 }
+
+#[test]
+fn get_many_multiple_paths() {
+    let json = std::fs::read_to_string("testfiles/twitter.json").unwrap();
+    let res = get_many(&json, &["search_metadata.count", "statuses.#"]);
+    assert_eq!(res.len(), 2);
+    assert_eq!(res[0].u64(), 100);
+    assert_eq!(res[1].u64(), 100);
+}
+
+#[test]
+fn get_many_missing_path() {
+    let json = r#"{"a":1,"b":2}"#;
+    let res = get_many(json, &["a", "missing", "b"]);
+    assert_eq!(res.len(), 3);
+    assert_eq!(res[0].i64(), 1);
+    assert!(!res[1].exists());
+    assert_eq!(res[2].i64(), 2);
+}
+
+#[test]
+fn get_many_empty_paths() {
+    let res = get_many(r#"{"a":1}"#, &[]);
+    assert_eq!(res.len(), 0);
+}
+
+#[test]
+fn get_many_bytes_basic() {
+    let json = br#"{"name":"Alice","age":30}"#;
+    let res = unsafe { get_many_bytes(json, &["name", "age"]) };
+    assert_eq!(res.len(), 2);
+    assert_eq!(res[0].str(), "Alice");
+    assert_eq!(res[1].i64(), 30);
+}

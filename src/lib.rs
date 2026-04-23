@@ -3,6 +3,7 @@
 // license that can be found in the LICENSE file.
 
 mod modifiers;
+mod multi;
 mod multipath;
 mod path;
 mod pretty;
@@ -1077,10 +1078,22 @@ pub fn get<'a>(json: &'a str, path: &'a str) -> Value<'a> {
     json
 }
 
+/// Searches json for multiple paths.
+/// The returned vector has one `Value` per input path, in the same order.
+///
+/// This function expects that the json is valid, and does not validate.
+/// Invalid json will not panic, but it may return back unexpected results.
+/// If you are consuming JSON from an unpredictable source then you may want to
+/// use the `valid` function first.
+#[inline]
+pub fn get_many<'a>(json: &'a str, paths: &[&'a str]) -> Vec<Value<'a>> {
+    multi::exec_many(json.as_bytes(), paths)
+}
+
 /// Searches json for the specified path.
 /// Works the same as `get` except that the input json is a a byte slice
 /// instead of a string.
-/// 
+///
 /// # Safety
 ///
 /// This function is unsafe because it does not check that the bytes passed to
@@ -1089,6 +1102,20 @@ pub fn get<'a>(json: &'a str, path: &'a str) -> Value<'a> {
 /// valid UTF-8.
 pub unsafe fn get_bytes<'a>(json: &'a [u8], path: &'a str) -> Value<'a> {
     return get(tostr(json), path)
+}
+
+/// Searches json for multiple paths.
+/// Works the same as `get_many` except that the input json is a byte slice
+/// instead of a string.
+///
+/// # Safety
+///
+/// This function is unsafe because it does not check that the bytes passed to
+/// it are valid UTF-8. If this constraint is violated, undefined behavior
+/// results, as the rest of Rust assumes that [`&str`]s in Value<'a> are
+/// valid UTF-8.
+pub unsafe fn get_many_bytes<'a>(json: &'a [u8], paths: &[&'a str]) -> Vec<Value<'a>> {
+    multi::exec_many(json, paths)
 }
 
 fn json_into_owned<'a>(json: Value) -> Value<'a> {
