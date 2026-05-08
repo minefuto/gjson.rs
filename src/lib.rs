@@ -18,6 +18,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use util::{pmatch, tostr, unescape};
 pub use valid::valid;
+pub use valid::valid_bytes;
 
 type InfoBits = u32;
 
@@ -1138,6 +1139,20 @@ fn json_into_owned<'a>(json: Value) -> Value<'a> {
 /// Invalid json will not panic, but it may return back unexpected results.
 /// If you are consuming JSON from an unpredictable source then you may want to
 /// use the `valid` function first.
+/// Parses the json and returns it as a value.
+/// Works the same as `parse` except that the input json is a byte slice
+/// instead of a string.
+///
+/// # Safety
+///
+/// This function is unsafe because it does not check that the bytes passed to
+/// it are valid UTF-8. If this constraint is violated, undefined behavior
+/// results, as the rest of Rust assumes that [`&str`]s in Value<'a> are
+/// valid UTF-8.
+pub unsafe fn parse_bytes<'a>(json: &'a [u8]) -> Value<'a> {
+    parse(tostr(json))
+}
+
 pub fn parse<'a>(json: &'a str) -> Value<'a> {
     let json = json.as_bytes();
     let mut i = 0;

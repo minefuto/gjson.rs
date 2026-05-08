@@ -66,7 +66,17 @@ fn isspace(c: u8) -> bool {
 /// let value = gjson::get(json, "name.last");
 /// ```
 pub fn valid(json: &str) -> bool {
-    let json = json.as_bytes();
+    valid_impl(json.as_bytes())
+}
+
+/// Returns true if the input is valid json.
+/// Works the same as `valid` except that the input is a byte slice
+/// instead of a string.
+pub fn valid_bytes(json: &[u8]) -> bool {
+    valid_impl(json)
+}
+
+fn valid_impl(json: &[u8]) -> bool {
     let mut i = 0;
     let (valid, next_i) = valid_any(json, i);
     if !valid {
