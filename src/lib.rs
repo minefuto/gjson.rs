@@ -1119,6 +1119,30 @@ pub unsafe fn get_many_bytes<'a>(json: &'a [u8], paths: &[&'a str]) -> Vec<Value
     multi::exec_many(json, paths)
 }
 
+pub use multi::CompiledPaths;
+
+/// Pre-compiles a set of paths into a reusable `CompiledPaths` object.
+/// Use with `get_many_compiled` / `get_many_compiled_bytes` to avoid
+/// rebuilding the internal trie on every call.
+pub fn compile_paths(paths: &[&str]) -> CompiledPaths {
+    CompiledPaths::new(paths)
+}
+
+/// Like `get_many` but uses a pre-compiled path set to skip trie construction.
+pub fn get_many_compiled<'a>(json: &'a str, compiled: &'a CompiledPaths) -> Vec<Value<'a>> {
+    compiled.exec(json.as_bytes())
+}
+
+/// Like `get_many_bytes` but uses a pre-compiled path set to skip trie construction.
+///
+/// # Safety
+///
+/// This function is unsafe because it does not check that the bytes passed to
+/// it are valid UTF-8.
+pub unsafe fn get_many_compiled_bytes<'a>(json: &'a [u8], compiled: &'a CompiledPaths) -> Vec<Value<'a>> {
+    compiled.exec(json)
+}
+
 fn json_into_owned<'a>(json: Value) -> Value<'a> {
     Value {
         slice: "",

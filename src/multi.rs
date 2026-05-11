@@ -234,12 +234,12 @@ fn capture_value<'a>(json: &'a [u8], i: usize) -> (&'a [u8], usize) {
     }
 }
 
-fn fill_terminals<'a>(
-    node: &TrieNode<'a>,
-    slice: &'a [u8],
+fn fill_terminals<'json, 'p>(
+    node: &TrieNode<'p>,
+    slice: &'json [u8],
     index: Option<usize>,
     info: InfoBits,
-    results: &mut Vec<Option<Value<'a>>>,
+    results: &mut Vec<Option<Value<'json>>>,
     remaining: &mut usize,
 ) {
     for &tidx in &node.terminals {
@@ -250,13 +250,13 @@ fn fill_terminals<'a>(
     }
 }
 
-fn multi_proc_value<'a>(
-    json: &'a [u8],
+fn multi_proc_value<'json, 'p>(
+    json: &'json [u8],
     i: usize,
-    trie: &Trie<'a>,
+    trie: &Trie<'p>,
     child_idx: usize,
     base_offset: usize,
-    results: &mut Vec<Option<Value<'a>>>,
+    results: &mut Vec<Option<Value<'json>>>,
     remaining: &mut usize,
 ) -> usize {
     let s = i;
@@ -386,13 +386,13 @@ fn multi_proc_value<'a>(
     }
 }
 
-fn multi_get_obj<'a>(
-    json: &'a [u8],
+fn multi_get_obj<'json, 'p>(
+    json: &'json [u8],
     mut i: usize,
-    trie: &Trie<'a>,
+    trie: &Trie<'p>,
     node_idx: usize,
     base_offset: usize,
-    results: &mut Vec<Option<Value<'a>>>,
+    results: &mut Vec<Option<Value<'json>>>,
     remaining: &mut usize,
 ) -> usize {
     if i >= json.len() || json[i] != b'{' {
@@ -484,13 +484,13 @@ fn multi_get_obj<'a>(
     i
 }
 
-fn multi_get_arr<'a>(
-    json: &'a [u8],
+fn multi_get_arr<'json, 'p>(
+    json: &'json [u8],
     mut i: usize,
-    trie: &Trie<'a>,
+    trie: &Trie<'p>,
     node_idx: usize,
     base_offset: usize,
-    results: &mut Vec<Option<Value<'a>>>,
+    results: &mut Vec<Option<Value<'json>>>,
     remaining: &mut usize,
 ) -> usize {
     if i >= json.len() || json[i] != b'[' {
@@ -575,10 +575,10 @@ fn multi_get_arr<'a>(
     i
 }
 
-fn run_trie<'a>(
-    json: &'a [u8],
-    trie: &Trie<'a>,
-    results: &mut Vec<Option<Value<'a>>>,
+fn run_trie<'json, 'p>(
+    json: &'json [u8],
+    trie: &Trie<'p>,
+    results: &mut Vec<Option<Value<'json>>>,
     remaining: &mut usize,
 ) {
     let mut i = 0;
@@ -596,6 +596,66 @@ fn run_trie<'a>(
             multi_get_arr(json, i, trie, 0, 0, results, remaining);
         }
         _ => {}
+    }
+}
+
+pub struct CompiledPaths {
+    // SAFETY: trie must be dropped before _paths (Rust drops fields in declaration order).
+    // Trie nodes hold &'static str pointing into the Box<str> heap data in _paths.
+    // Box<str> heap data has a stable address as long as the Box is alive.
+    trie: Option<Trie<'static>>,
+    _paths: Vec<Box<str>>,
+    simple_idxs: Vec<usize>,
+    complex_idxs: Vec<usize>,
+    n_paths: usize,
+}
+
+impl CompiledPaths {
+    pub fn new(paths: &[&str]) -> Self {
+        let owned: Vec<Box<str>> = paths.iter().map(|s| Box::from(*s)).collect();
+        let mut simple_idxs = Vec::new();
+        let mut complex_idxs = Vec::new();
+        for (i, p) in paths.iter().enumerate() {
+            if is_simple_path(p) {
+                simple_idxs.push(i);
+            } else {
+                complex_idxs.push(i);
+            }
+        }
+        let trie = if simple_idxs.len() >= 2 {
+            let mut t = Trie::new();
+            for &i in &simple_idxs {
+                // SAFETY: owned[i] is a Box<str> whose heap bytes are stable until dropped.
+                // The trie field is declared before _paths, so it is dropped first.
+                let s: &'static str = unsafe { &*(owned[i].as_ref() as *const str) };
+                t.add_path(s, i);
+            }
+            Some(t)
+        } else {
+            None
+        };
+        CompiledPaths { trie, _paths: owned, simple_idxs, complex_idxs, n_paths: paths.len() }
+    }
+
+    pub fn exec<'json>(&'json self, json: &'json [u8]) -> Vec<Value<'json>> {
+        let mut results: Vec<Option<Value<'json>>> = (0..self.n_paths).map(|_| None).collect();
+        for &i in &self.complex_idxs {
+            results[i] = Some(get(tostr(json), &self._paths[i]));
+        }
+        match self.simple_idxs.len() {
+            0 => {}
+            1 => {
+                let i = self.simple_idxs[0];
+                results[i] = Some(get(tostr(json), &self._paths[i]));
+            }
+            _ => {
+                if let Some(trie) = &self.trie {
+                    let mut rem = self.simple_idxs.len();
+                    run_trie(json, trie, &mut results, &mut rem);
+                }
+            }
+        }
+        results.into_iter().map(|o| o.unwrap_or_default()).collect()
     }
 }
 
