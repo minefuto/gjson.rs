@@ -407,7 +407,7 @@ fn multi_get_obj<'a>(
 
     while i < json.len() {
         if *remaining == 0 {
-            return skip_to_end(json, i);
+            return json.len();
         }
         if json[i] <= b' ' || json[i] == b',' {
             i += 1;
@@ -537,14 +537,14 @@ fn multi_get_arr<'a>(
 
         match matched_child {
             None => {
-                if !has_count && next_idx_pos >= nindices {
+                if *remaining == 0 || (!has_count && next_idx_pos >= nindices) {
                     break 'outer;
                 }
                 i = skip_value(json, i);
             }
             Some(child_idx) => {
                 i = multi_proc_value(json, i, trie, child_idx, base_offset, results, remaining);
-                if !has_count && next_idx_pos >= nindices {
+                if *remaining == 0 || (!has_count && next_idx_pos >= nindices) {
                     break 'outer;
                 }
             }
@@ -566,6 +566,9 @@ fn multi_get_arr<'a>(
     }
 
     if !found_end {
+        if *remaining == 0 {
+            return json.len();
+        }
         i = skip_to_end(json, i);
     }
 
