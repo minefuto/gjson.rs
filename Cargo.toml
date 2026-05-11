@@ -11,3 +11,10 @@ description = "Get JSON values quickly"
 
 [lib]
 doctest = false
+
+[[bench]]
+name = "get_vs_get_many"
+harness = false
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
