@@ -374,6 +374,32 @@ impl<'a> Value<'a> {
         }
         arr
     }
+
+    /// Returns the raw info bits describing this value (kind plus detail
+    /// flags such as escaped-string). The bits are opaque; their only
+    /// intended use is to be passed back to `from_raw_json` together with
+    /// the value's `json()` text to rebuild the value without re-scanning.
+    pub fn info_bits(&self) -> u32 {
+        self.info
+    }
+
+    /// Returns true if this String value contains escape sequences.
+    pub fn has_escapes(&self) -> bool {
+        self.info & INFO_ESC == INFO_ESC
+    }
+
+    /// Returns true if the given info bits (from `info_bits`) describe a
+    /// String value containing escape sequences.
+    pub fn info_has_escapes(info: u32) -> bool {
+        info & (INFO_STRING | INFO_ESC) == (INFO_STRING | INFO_ESC)
+    }
+
+    /// Rebuilds a value from its `json()` text and the info bits previously
+    /// obtained via `info_bits()`. Escaped strings are unescaped again
+    /// (allocates); everything else is O(1) with no re-scan.
+    pub fn from_raw_json(slice: &'a str, info: u32) -> Value<'a> {
+        json_from_slice(slice.as_bytes(), None, info)
+    }
 }
 
 fn for_each<'a>(
